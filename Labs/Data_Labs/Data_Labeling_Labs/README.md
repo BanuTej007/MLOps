@@ -1,23 +1,110 @@
-# The Significance of Data Labeling and the Role of Snorkel in Enhancing Machine Learning
+# Data Labeling with Snorkel
 
-In the realm of machine learning (ML) and artificial intelligence (AI), data is the bedrock upon which models are built and refined. However, raw data, while abundant, often lacks the structure and organization necessary for effective learning. This is where data labeling comes into play. Data labeling is the process of annotating or tagging data points with relevant metadata or labels, providing context and meaning to otherwise unstructured information. This process is crucial for numerous reasons, and its importance cannot be overstated in the development and deployment of ML models.
+Labeling training data by hand is slow and expensive. [Snorkel](https://www.snorkel.org/) replaces much of that work with **weak supervision**: you write simple heuristic rules (labeling functions), and Snorkel combines their noisy, conflicting votes into training labels.
 
-- First and foremost, labeled data serves as the training material for ML algorithms. Supervised learning, one of the most prevalent paradigms in ML, relies heavily on labeled datasets to learn the relationship between input features and target outputs. Without accurately labeled data, ML models would struggle to generalize patterns and make accurate predictions. Thus, the quality and accuracy of labels directly influence the performance and reliability of ML systems.
+This lab uses a YouTube comment spam-classification task. Notebooks 01–03 are the official Snorkel tutorials. Notebook 04 is an extension that tests *when and why* weak supervision works, rather than only running the tutorial pipeline.
 
-- Furthermore, data labeling facilitates the creation of ground truth datasets, which serve as benchmarks for evaluating model performance. By comparing model predictions against accurately labeled data, ML engineers can assess the efficacy of their algorithms and identify areas for improvement. This iterative feedback loop is essential for refining ML models and enhancing their robustness in real-world scenarios.
+## Notebooks
 
-- Additionally, labeled data enables domain-specific insights and knowledge extraction. By categorizing data points into meaningful classes or attributes, organizations can derive valuable insights about customer preferences, market trends, and business operations. These insights can inform strategic decision-making and drive innovation across various industries, from healthcare to finance to e-commerce.
+| Notebook | What it does |
+|---|---|
+| `01_spam_tutorial.ipynb` | Writes labeling functions (LFs), combines them with a LabelModel, and trains a spam classifier on the resulting labels. |
+| `02_spam_data_augmentation_tutorial.ipynb` | Writes transformation functions to create augmented training examples and compares an LSTM trained with and without them. |
+| `03_spam_data_slicing_tutorial.ipynb` | Defines slicing functions to measure performance on important data subsets and trains a slice-aware model. |
+| `04_lf_ablation_and_label_efficiency.ipynb` | **Extension:** LF ablation study, new LFs (including author metadata), and a measurement of how many hand labels Snorkel is worth. |
 
-Despite its undeniable importance, data labeling can be a labor-intensive and time-consuming process, especially when dealing with large volumes of unstructured data. Manual labeling by human annotators is often prone to errors, inconsistencies, and biases, leading to suboptimal model performance. This is where automated labeling tools like Snorkel come into play.
+## Setup (Windows, PowerShell)
 
-`Snorkel is a powerful framework designed to streamline the data labeling pipeline and mitigate the challenges associated with manual annotation. By leveraging weak supervision techniques, Snorkel enables ML teams to programmatically generate labels from noisy or imperfect sources, such as heuristics, rules, or distant supervision. This approach not only accelerates the labeling process but also improves label quality by aggregating information from multiple sources and learning from noisy signals.`
+Requires **Python 3.10 or 3.11**. TensorFlow 2.15, which the notebooks need, does not support 3.12+.
 
-Moreover, Snorkel provides a unified platform for managing the entire data labeling workflow, from data ingestion to model training. Its flexible and extensible architecture allows users to customize labeling functions, integrate with existing ML pipelines, and adapt to evolving data requirements. By automating tedious labeling tasks and empowering ML engineers to focus on high-level model design and optimization, Snorkel enhances productivity and accelerates the pace of innovation in ML research and development.
+```powershell
+cd Data_Labeling_Labs
+py -3.10 -m venv .venv
+.venv\Scripts\Activate.ps1
 
-In this toturail we will learn fundamental aspects of Snorkel using 3 examples provided by Snorkel team.
+python -m pip install --upgrade pip
+pip install "tensorflow==2.15.*"        # install first: newer TensorFlow (Keras 3) breaks notebook 02 and utils.py
+pip install -r requirements.txt
+python -m spacy download en_core_web_sm
+```
 
-# Spam Tutorials
-We consider a canonical machine learning problem: classifying spam. This directory contains three tutorials, described below:
-* `01_spam_tutorial`: This tutorial dives deep into how we can create, analyze, and use labeling functions for the spam classification task.
-* `02_spam_data_augmentation_tutorial`: This tutorial demonstrates how to write, combine and apply transformation functions for performing data augmentation.
-* `03_spam_data_slicing_tutorial`: This tutorial shows how we can use slicing functions to identify important slices of the data, for monitoring and improved performance.
+On macOS/Linux, use `python3.10 -m venv .venv` and `source .venv/bin/activate` instead.
+
+If PowerShell blocks the activation script, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` first.
+
+Verify the install:
+
+```powershell
+python -c "import tensorflow as tf, snorkel, spacy; print(tf.__version__, snorkel.__version__); spacy.load('en_core_web_sm')"
+```
+
+This should print `2.15.1 0.9.9` with no errors.
+
+### Jupyter kernel
+
+Register the virtual environment as a kernel so VS Code or Jupyter can find it:
+
+```powershell
+python -m ipykernel install --user --name data-labeling --display-name "Python (data-labeling)"
+```
+
+In VS Code: open the `Data_Labeling_Labs` folder, open a notebook, and choose **Select Kernel → Jupyter Kernel → Python (data-labeling)**.
+
+> The notebooks load data with the relative path `data/Youtube*.csv`, so always open or launch them from the `Data_Labeling_Labs` folder.
+
+## Running notebook 04
+
+1. Open `04_lf_ablation_and_label_efficiency.ipynb` with the `Python (data-labeling)` kernel.
+2. Run **Restart → Run All**. The full run takes about 1–2 minutes on CPU, most of it spent applying the LFs with spaCy.
+3. Read the two **Findings** cells, one after Part A and one at the end of Part B.
+
+Notebook 04 is standalone and doesn't need notebooks 01–03 to be run first.
+
+## What notebook 04 does
+
+**Data split.** Training data has its labels hidden, as in tutorial 01. A 100-row dev set is used for writing LFs, a 120-row validation set for comparing configurations, and a 250-row test set from a held-out video for final results.
+
+**New LFs.** Six LFs were added to the tutorial's 10:
+
+- `author_repeat` uses author metadata, which the tutorials never use.
+- `url_without_http`, `money_words`, and `long_comment` are additional text-based SPAM signals.
+- `mentions_views` is a HAM signal.
+- `date_missing` is a deliberate trap: an LF that looks perfect in development and is useless in deployment.
+
+**Part A: ablation.** Each LF, and each family of LFs, is removed in turn, and the LabelModel and majority vote are refit and scored on validation.
+
+**Part B: label efficiency.** The same classifier is trained on Snorkel labels and on 25 to 1,586 real hand labels (5 seeds each), plus a comparison of LF set × label source.
+
+### Key results (test accuracy)
+
+| LF set | LabelModel labels | Majority-vote labels |
+|---|---|---|
+| Tutorial LFs (10) | **0.932** | 0.832 |
+| Final set (14) | 0.868 | 0.904 |
+| All LFs (16) | 0.860 | 0.864 |
+| *Hand-labeled, all 1,586 labels* | *0.884* | |
+
+- **The tutorial's 10 LFs beat every hand-labeled baseline**, including the model trained on all 1,586 real labels.
+- **Adding more high-precision LFs made the LabelModel worse.** The new LFs mostly vote SPAM and fire on the same comments. The likely cause is that this violates the LabelModel's assumption that LFs are conditionally independent. Majority vote, which makes no such assumption, recovered part of the loss.
+- **`short_comment` is the most important LF.** Removing it drops validation accuracy by 15.8 points. **`textblob_subjectivity` is harmful**, and removing it improves the LabelModel by 4.2 points.
+- **`date_missing` shows how data artifacts mislead.** It has 100% dev accuracy, but missing dates exist only in one video's file, so it never fires on the test video.
+
+**Caveats:** All six configurations were compared on the same 250-row test set, where the top two differ by about 7 comments. The ranking is suggestive, not conclusive. Full reasoning is in the notebook's Findings cells.
+
+![Label efficiency: hand-labeled accuracy vs number of labels, with the Snorkel result as a reference line](images/label_efficiency.png)
+
+*Test accuracy of the classifier trained on n hand labels (mean ± std over 5 seeds), compared with the Snorkel-labeled classifier using the final 14-LF set (dashed line, 0.868). That set matches roughly 200–400 hand labels; the tutorial's 10-LF set (0.932, table above) beats all of them.*
+
+## Project structure
+
+```
+Data_Labeling_Labs/
+├── 01_spam_tutorial.ipynb
+├── 02_spam_data_augmentation_tutorial.ipynb
+├── 03_spam_data_slicing_tutorial.ipynb
+├── 04_lf_ablation_and_label_efficiency.ipynb   # extension
+├── data/                                       # YouTube spam comments, one CSV per video
+├── utils.py                                    # data loading and model helpers
+├── requirements.txt
+└── README.md
+```
